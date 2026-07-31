@@ -149,10 +149,17 @@ CREATE INDEX idx_contacts_company_trgm
 -- scripts/load_data.py substitutes PG_RO_PASSWORD in place of the placeholder,
 -- so the literal below never reaches a real database.
 -- -----------------------------------------------------------------------------
+-- Note the ELSE branch. An earlier version only created the role when it was
+-- missing, which meant re-running the loader with a corrected PG_RO_PASSWORD
+-- silently did nothing and the role kept its original password. The symptom is
+-- "password authentication failed" from a connection string that looks exactly
+-- right. Always assert the password rather than assuming.
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'texttosql_ro') THEN
         CREATE ROLE texttosql_ro LOGIN PASSWORD 'change_me_before_use';
+    ELSE
+        ALTER ROLE texttosql_ro WITH LOGIN PASSWORD 'change_me_before_use';
     END IF;
 END
 $$;
