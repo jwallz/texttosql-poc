@@ -1,0 +1,21 @@
+# Development, evals and CLI. Render installs the smaller
+# server/requirements.txt instead.
+
+# Runtime (also deployed)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+psycopg2-binary>=2.9.9
+pydantic>=2.7
+sqlglot>=25.0
+
+# Agents and evals
+anthropic>=0.40.0
+PyYAML>=6.0
+rich>=13.7
+python-dotenv>=1.0.1
+
+# Data generation
+Faker>=25.0
+
+# Tests and the walkthrough script
+httpx>=0.27

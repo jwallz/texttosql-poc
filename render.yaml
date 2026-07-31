@@ -1,0 +1,54 @@
+# Render Blueprint.
+#
+# Committing this rather than clicking through the dashboard means the service
+# definition is reviewable and reproducible. In Render: New -> Blueprint, point
+# it at this repo, and it creates the service from this file.
+#
+# After the first deploy, read TOOL_SERVER_TOKEN out of the Render dashboard
+# (Environment tab) and paste it into the n8n Header Auth credential as
+# "Bearer <token>".
+
+services:
+  - type: web
+    name: texttosql-tools
+    runtime: python
+    plan: starter          # $7/mo. The free plan spins down after 15 minutes idle
+                           # and takes ~50s to wake, which reads as "broken" to
+                           # whoever is testing it in Slack.
+    region: virginia       # Same region as a Neon project in AWS us-east-1.
+                           # Cross-region adds 60-80ms per query and the agent
+                           # makes 2-4 per turn.
+
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: uvicorn server.api:app --host 0.0.0.0 --port $PORT
+
+    # Render restarts the service if this stops returning 200. It deliberately
+    # points at the DB-free liveness probe: if it hit /health instead, a Neon
+    # outage or an exhausted free-tier compute allowance would look like a
+    # crashed web service and Render would restart it in a loop.
+    healthCheckPath: /health/live
+
+    autoDeploy: true       # Deploys on push to the default branch.
+
+    envVars:
+      # Pooled Neon URL for the read-only role. Set this by hand in the
+      # dashboard - sync:false means Render will not read it from this file,
+      # so the connection string never lands in Git.
+      - key: NEON_DATABASE_URL
+        sync: false
+
+      # Render generates a strong random value on first deploy. This is the
+      # only barrier between the public URL and the contact database.
+      - key: TOOL_SERVER_TOKEN
+        generateValue: true
+
+      - key: MAX_ROWS
+        value: "500"
+      - key: STATEMENT_TIMEOUT_MS
+        value: "10000"
+      - key: DB_POOL_MAX
+        value: "5"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PYTHON_VERSION
+        value: "3.12.4"

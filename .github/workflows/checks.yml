@@ -1,0 +1,50 @@
+name: checks
+
+# Fast, hermetic checks. No database, no API key, no AWS credentials, no cost.
+# These run on every push and should stay under a minute -- the moment CI is
+# slow enough to be worth skipping, it stops catching anything.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Seniority rules agree with the title vocabulary
+        run: python tests/test_seniority_parity.py
+
+      - name: SQL guard blocks the adversarial set
+        run: python tests/test_sql_guard.py
+
+      - name: Tool server contract
+        run: python tests/test_api.py
+
+      - name: Generate data
+        run: python scripts/generate_data.py --rows 20000
+
+      - name: Every gold filter compiles, runs and parses
+        run: python scripts/verify_offline.py
+
+      - name: End-to-end walkthrough against the SQLite mirror
+        # Starts the real FastAPI app with a SQLite backend and exercises every
+        # endpoint, including the 401 and 422 paths. Catches routing, auth and
+        # serialisation breakage that unit tests alone would miss.
+        run: |
+          python scripts/serve_offline.py --port 8000 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8000/health/live >/dev/null && break
+            sleep 1
+          done
+          python scripts/try_tools.py --base http://localhost:8000 --token offline-dev-token

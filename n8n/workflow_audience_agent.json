@@ -1,0 +1,193 @@
+{
+  "name": "Contact audience agent",
+  "nodes": [
+    {
+      "parameters": {
+        "trigger": ["app_mention"],
+        "options": {}
+      },
+      "id": "slack-trigger",
+      "name": "Slack Trigger",
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [-160, 300],
+      "webhookId": "REPLACE_AFTER_IMPORT",
+      "credentials": {
+        "slackApi": { "id": "REPLACE", "name": "Slack account" }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://REPLACE.onrender.com/prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "fetch-prompt",
+      "name": "Fetch system prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [60, 300],
+      "credentials": {
+        "httpHeaderAuth": { "id": "REPLACE", "name": "Tool server token" }
+      },
+      "notes": "Single source of truth. Do not paste the prompt into the Agent node instead."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Slack Trigger').item.json.text }}",
+        "options": {
+          "systemMessage": "={{ $('Fetch system prompt').item.json.system_prompt }}",
+          "maxIterations": 8
+        }
+      },
+      "id": "agent",
+      "name": "Audience Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [300, 300]
+    },
+    {
+      "parameters": {
+        "model": "claude-sonnet-5",
+        "options": { "temperature": 0 }
+      },
+      "id": "model",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [180, 520],
+      "credentials": {
+        "anthropicApi": { "id": "REPLACE", "name": "Anthropic account" }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Slack Trigger').item.json.thread_ts || $('Slack Trigger').item.json.ts }}",
+        "contextWindowLength": 10
+      },
+      "id": "memory",
+      "name": "Thread Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [320, 520],
+      "notes": "Keyed on the Slack thread. This is what makes 'now just the ones in Germany' work."
+    },
+    {
+      "parameters": {
+        "toolDescription": "Count contacts matching a filter. Call this FIRST for any audience request. The body is a JSON filter object; the valid fields and their allowed values are listed in the system prompt. Cheap and safe to call repeatedly while refining.",
+        "method": "POST",
+        "url": "https://REPLACE.onrender.com/tools/count_contacts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "model",
+        "options": {}
+      },
+      "id": "tool-count",
+      "name": "count_contacts",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [460, 520],
+      "credentials": {
+        "httpHeaderAuth": { "id": "REPLACE", "name": "Tool server token" }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Return a sample of matching contacts. Same filter fields as count_contacts, plus an optional integer 'limit' (max 100). Email and phone are withheld until purchase. Call only after counting.",
+        "method": "POST",
+        "url": "https://REPLACE.onrender.com/tools/preview_contacts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "model",
+        "options": {}
+      },
+      "id": "tool-preview",
+      "name": "preview_contacts",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [600, 520],
+      "credentials": {
+        "httpHeaderAuth": { "id": "REPLACE", "name": "Tool server token" }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Group the matching contacts by one dimension and count each group. Same filter fields as count_contacts plus a required 'dimension', one of: seniority_level, job_function, industry, company_size_band, country, state. Use when the user asks how an audience splits, or to suggest ways to narrow a large result.",
+        "method": "POST",
+        "url": "https://REPLACE.onrender.com/tools/breakdown_contacts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "model",
+        "options": {}
+      },
+      "id": "tool-breakdown",
+      "name": "breakdown_contacts",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [740, 520],
+      "credentials": {
+        "httpHeaderAuth": { "id": "REPLACE", "name": "Tool server token" }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Slack Trigger').item.json.channel }}",
+          "mode": "id"
+        },
+        "text": "={{ $json.output }}",
+        "otherOptions": {
+          "thread_ts": {
+            "replyValues": {
+              "thread_ts": "={{ $('Slack Trigger').item.json.thread_ts || $('Slack Trigger').item.json.ts }}"
+            }
+          }
+        }
+      },
+      "id": "slack-send",
+      "name": "Reply in thread",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [660, 300],
+      "credentials": {
+        "slackApi": { "id": "REPLACE", "name": "Slack account" }
+      }
+    }
+  ],
+  "connections": {
+    "Slack Trigger": {
+      "main": [[{ "node": "Fetch system prompt", "type": "main", "index": 0 }]]
+    },
+    "Fetch system prompt": {
+      "main": [[{ "node": "Audience Agent", "type": "main", "index": 0 }]]
+    },
+    "Audience Agent": {
+      "main": [[{ "node": "Reply in thread", "type": "main", "index": 0 }]]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [[{ "node": "Audience Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Thread Memory": {
+      "ai_memory": [[{ "node": "Audience Agent", "type": "ai_memory", "index": 0 }]]
+    },
+    "count_contacts": {
+      "ai_tool": [[{ "node": "Audience Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "preview_contacts": {
+      "ai_tool": [[{ "node": "Audience Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "breakdown_contacts": {
+      "ai_tool": [[{ "node": "Audience Agent", "type": "ai_tool", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

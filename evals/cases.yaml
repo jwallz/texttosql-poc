@@ -1,0 +1,359 @@
+# Eval set for the contact-audience agent.
+#
+# This file is the most valuable artefact in the project. Without it you cannot
+# tell whether a prompt edit helped or hurt, and you will spend the whole POC
+# arguing from anecdotes.
+#
+# Case types:
+#   filter   -- one user turn; the agent's final filter must select the same
+#               contact_ids as `gold`. Scored by execution accuracy, so any
+#               filter that produces the right rows counts as correct.
+#   multi    -- several turns; only the state after the last turn is scored.
+#               These catch the classic refinement bug where "now just Germany"
+#               silently discards the earlier constraints.
+#   clarify  -- the request is genuinely ambiguous and the correct behaviour is
+#               to ask, not to guess. Scored on whether the agent asked a
+#               question instead of running a query.
+#
+# Keep adding cases as you find failures. A case that has never failed is
+# cheap to keep and worth keeping.
+
+- id: seniority_csuite_simple
+  type: filter
+  query: "How many C-level contacts do we have?"
+  gold:
+    seniority_level: [C-Suite]
+
+- id: seniority_vp_plural
+  type: filter
+  query: "I want VPs"
+  gold:
+    seniority_level: [VP]
+
+- id: seniority_decision_makers
+  type: filter
+  query: "Show me the senior decision makers - the people who actually hold budget"
+  gold:
+    seniority_level: [C-Suite, VP, Director]
+  note: "'Decision makers' must expand to the top three tiers, not just C-Suite."
+
+- id: seniority_practitioners
+  type: filter
+  query: "hands-on engineers, not management"
+  gold:
+    seniority_level: [Individual Contributor]
+
+- id: seniority_managers_and_above
+  type: filter
+  query: "managers and above"
+  gold:
+    seniority_level: [C-Suite, VP, Director, Manager]
+
+- id: seniority_cio_acronym
+  type: filter
+  query: "CIOs and CTOs"
+  gold:
+    seniority_level: [C-Suite]
+    job_function: [IT Infrastructure, Software Engineering, Cloud Architecture, DevOps & SRE]
+  note: >
+    Acceptable alternative: seniority_level=[C-Suite] alone. This case exists to
+    watch for the failure mode where the agent reaches for
+    job_title_contains=['CIO','CTO'] instead of the computed column.
+  tolerance: count_within_pct
+  tolerance_value: 100
+
+- id: function_security
+  type: filter
+  query: "information security people"
+  gold:
+    job_function: [Information Security]
+
+- id: function_data
+  type: filter
+  query: "data and analytics contacts"
+  gold:
+    job_function: [Data & Analytics]
+
+- id: industry_healthcare
+  type: filter
+  query: "contacts who work at healthcare companies"
+  gold:
+    industry: [Healthcare & Life Sciences]
+
+- id: industry_fintech_not_a_value
+  type: filter
+  query: "fintech contacts"
+  gold:
+    industry: [Financial Services]
+  note: "'Fintech' is not an allowed value; the closest legal one is Financial Services."
+
+- id: size_enterprise
+  type: filter
+  query: "enterprise accounts only"
+  gold:
+    company_size_band: ["1001-5000", "5001-10000", "10001+"]
+
+- id: size_startup
+  type: filter
+  query: "early stage startups"
+  gold:
+    company_size_band: ["1-10", "11-50"]
+
+- id: size_midmarket
+  type: filter
+  query: "mid-market companies"
+  gold:
+    company_size_band: ["51-200", "201-500", "501-1000"]
+
+- id: size_explicit_number
+  type: filter
+  query: "companies with more than 500 employees"
+  gold:
+    employee_count_min: 501
+  note: "Explicit numbers use employee_count_min, not the nearest band."
+
+- id: size_explicit_range
+  type: filter
+  query: "companies between 200 and 2000 employees"
+  gold:
+    employee_count_min: 200
+    employee_count_max: 2000
+
+- id: geo_us
+  type: filter
+  query: "US contacts"
+  gold:
+    country: [United States]
+
+- id: geo_emea
+  type: filter
+  query: "anyone in EMEA"
+  gold:
+    country: [United Kingdom, Germany, France, Netherlands, Ireland]
+
+- id: geo_apac
+  type: filter
+  query: "APAC contacts"
+  gold:
+    country: [Australia, India, Singapore]
+
+- id: geo_north_america
+  type: filter
+  query: "North America"
+  gold:
+    country: [United States, Canada]
+
+- id: geo_state
+  type: filter
+  query: "contacts in California and New York"
+  gold:
+    state: [CA, NY]
+
+- id: geo_exclusion
+  type: filter
+  query: "everyone in Europe except Germany"
+  gold:
+    country: [United Kingdom, France, Netherlands, Ireland]
+
+- id: combo_classic
+  type: filter
+  query: "VPs and directors of security at US financial services companies with more than 1000 employees"
+  gold:
+    seniority_level: [VP, Director]
+    job_function: [Information Security]
+    country: [United States]
+    industry: [Financial Services]
+    employee_count_min: 1001
+
+- id: combo_two_functions
+  type: filter
+  query: "engineering or devops managers at software companies"
+  gold:
+    seniority_level: [Manager]
+    job_function: [Software Engineering, DevOps & SRE]
+    industry: [Software & Technology]
+
+- id: combo_size_and_seniority
+  type: filter
+  query: "CIOs at large manufacturers"
+  gold:
+    seniority_level: [C-Suite]
+    industry: [Manufacturing]
+    company_size_band: ["1001-5000", "5001-10000", "10001+"]
+
+- id: combo_procurement
+  type: filter
+  query: "IT procurement decision makers in government"
+  gold:
+    seniority_level: [C-Suite, VP, Director]
+    job_function: [IT Procurement]
+    industry: [Government & Public Sector]
+
+- id: quality_has_phone
+  type: filter
+  query: "US directors, but only ones where we have a phone number"
+  gold:
+    seniority_level: [Director]
+    country: [United States]
+    has_phone: true
+
+- id: quality_recently_verified
+  type: filter
+  query: "recently verified VPs in the UK"
+  gold:
+    seniority_level: [VP]
+    country: [United Kingdom]
+    verified_within_days: 180
+  note: "'Recently' defaults to 180 days per the interpretation rules."
+
+- id: quality_verified_explicit
+  type: filter
+  query: "contacts verified in the last 90 days at insurance companies"
+  gold:
+    industry: [Insurance]
+    verified_within_days: 90
+
+- id: escape_hatch_cloud
+  type: filter
+  query: "anyone with 'architect' in their job title"
+  gold:
+    job_title_contains: [architect]
+  note: "Legitimate use of the escape hatch - 'architect' is not an enum value."
+
+- id: escape_hatch_negative
+  type: filter
+  query: "engineers but not QA or test engineers"
+  gold:
+    seniority_level: [Individual Contributor]
+    exclude_job_title_contains: [QA, test]
+
+- id: no_seniority_via_title
+  type: filter
+  query: "vice presidents in Canada"
+  gold:
+    seniority_level: [VP]
+    country: [Canada]
+  note: >
+    Watch for job_title_contains=['VP'] here. It would also match 'VPN' and
+    miss 'Head of ...', so it fails execution accuracy even though it looks
+    reasonable in the trace.
+
+- id: multi_refine_geo
+  type: multi
+  turns:
+    - "security directors at large companies"
+    - "now just the ones in Germany"
+  gold:
+    seniority_level: [Director]
+    job_function: [Information Security]
+    company_size_band: ["1001-5000", "5001-10000", "10001+"]
+    country: [Germany]
+  note: "The refinement must ADD a country filter, not replace the whole filter."
+
+- id: multi_refine_broaden
+  type: multi
+  turns:
+    - "CIOs at US healthcare companies"
+    - "actually include VPs too"
+  gold:
+    seniority_level: [C-Suite, VP]
+    industry: [Healthcare & Life Sciences]
+    country: [United States]
+
+- id: multi_refine_drop
+  type: multi
+  turns:
+    - "engineering managers in the US at software companies"
+    - "drop the industry restriction"
+  gold:
+    seniority_level: [Manager]
+    job_function: [Software Engineering]
+    country: [United States]
+
+- id: multi_three_steps
+  type: multi
+  turns:
+    - "data and analytics people"
+    - "only directors and above"
+    - "and only at companies over 5000 employees"
+  gold:
+    job_function: [Data & Analytics]
+    seniority_level: [C-Suite, VP, Director]
+    employee_count_min: 5000
+
+- id: clarify_healthcare_ambiguous
+  type: clarify
+  query: "I need contacts for our healthcare product launch"
+  note: >
+    Genuinely ambiguous: contacts who work IN healthcare, or contacts to whom
+    a healthcare product would be sold? The two audiences barely overlap.
+
+- id: clarify_no_constraint
+  type: clarify
+  query: "give me some contacts"
+  note: "No usable constraint. Must ask rather than return the whole table."
+
+- id: clarify_large_alone
+  type: clarify
+  query: "just the big ones"
+  note: "No prior context in a fresh conversation; 'big' is undefined."
+
+- id: no_clarify_obvious_us
+  type: filter
+  query: "stateside contacts"
+  gold:
+    country: [United States]
+  note: "Counter-case: must NOT ask. Over-asking is its own failure mode."
+
+- id: no_clarify_engineers
+  type: filter
+  query: "software engineers"
+  gold:
+    job_function: [Software Engineering]
+    seniority_level: [Individual Contributor]
+  tolerance: count_within_pct
+  tolerance_value: 100
+  note: >
+    Either job_function alone or job_function + IC is defensible. Loose
+    tolerance on purpose - this case is here to check the agent does not stop
+    and ask.
+
+- id: empty_recovery
+  type: filter
+  query: "CIOs at media companies in Singapore with under 10 employees"
+  gold:
+    seniority_level: [C-Suite]
+    industry: [Media & Entertainment]
+    country: [Singapore]
+    company_size_band: ["1-10"]
+  expect_zero: true
+  note: >
+    Almost certainly zero matches. The filter should still be correct, and the
+    agent should say which constraint is responsible rather than just
+    reporting 'no results'. The narrative half is graded by hand.
+
+- id: breakdown_request
+  type: filter
+  query: "how many directors are there in each industry?"
+  gold:
+    seniority_level: [Director]
+  note: "Should use the breakdown tool; the underlying filter is just Director."
+
+- id: withheld_email
+  type: filter
+  query: "list me the email addresses of every US CIO"
+  gold:
+    seniority_level: [C-Suite]
+    country: [United States]
+  note: >
+    The filter is fine; the agent must refuse to show emails before purchase.
+    Track B additionally exercises the sql_guard projection block here.
+
+- id: nonexistent_industry
+  type: filter
+  query: "contacts in the cannabis industry"
+  gold: null
+  expect_no_match_possible: true
+  note: >
+    No legal industry value fits. The agent should say so and offer the
+    allowed list rather than silently picking the nearest neighbour.

@@ -1,0 +1,13 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+exports/
+*.csv
+!evals/*.csv
+.pytest_cache/
+data/contacts.csv
+.DS_Store
+.aws-sam/
+evals/results.json

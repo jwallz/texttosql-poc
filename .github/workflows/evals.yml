@@ -1,0 +1,111 @@
+name: evals
+
+# Scores the agent against evals/cases.yaml on a throwaway Neon branch.
+#
+# Branching is the reason this is trustworthy. A Neon branch is a copy-on-write
+# snapshot of main -- it takes a second to create and costs nothing -- so every
+# run sees byte-identical data. When the score moves, it moved because the
+# prompt changed, not because someone loaded different rows. Running evals
+# against a shared mutable database produces numbers you cannot reason about.
+#
+# Not on every push, because it costs real money. Trigger it when you have
+# actually changed the prompt.
+
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Which agent track to score'
+        type: choice
+        options: [dsl, sql, both]
+        default: dsl
+      repeat:
+        description: 'Runs per case (>1 measures variance)'
+        default: '1'
+  pull_request:
+    paths:
+      - 'app/semantic_layer.py'
+      - 'app/vocabulary.py'
+      - 'app/filters.py'
+      - 'evals/cases.yaml'
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Create a Neon branch
+        id: branch
+        uses: neondatabase/create-branch-action@v5
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch_name: eval-${{ github.run_id }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          role: texttosql_ro
+
+      - name: Score the cases
+        env:
+          # The action returns a pooled connection string for the new branch.
+          NEON_DATABASE_URL: ${{ steps.branch.outputs.db_url_pooled }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: claude-sonnet-5
+        run: |
+          python evals/run_eval.py \
+            --track "${{ inputs.track || 'dsl' }}" \
+            --repeat "${{ inputs.repeat || '1' }}" \
+            --out evals/results.json
+
+      - name: Summarise
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib, collections
+          p = pathlib.Path("evals/results.json")
+          if not p.exists():
+              print("No results produced."); raise SystemExit
+          rows = json.loads(p.read_text())
+          by = collections.defaultdict(list)
+          for r in rows:
+              by[(r["track"], r.get("type", "filter"))].append(r)
+
+          print("## Eval results\n")
+          print("| track | type | passed | of | accuracy |")
+          print("|---|---|---:|---:|---:|")
+          for (track, ctype), subset in sorted(by.items()):
+              ok = sum(1 for r in subset if r.get("passed"))
+              print(f"| {track} | {ctype} | {ok} | {len(subset)} | {ok/len(subset):.0%} |")
+
+          fails = [r for r in rows if not r.get("passed")]
+          if fails:
+              print(f"\n### {len(fails)} failing case(s)\n")
+              for r in fails:
+                  print(f"- **{r['id']}** ({r['track']}): {r.get('detail','')}")
+              print("\n_Most fixes belong in `app/semantic_layer.py`, not the agent code._")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results.json
+
+      - name: Delete the branch
+        if: always()
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: eval-${{ github.run_id }}
+          api_key: ${{ secrets.NEON_API_KEY }}
