@@ -15,9 +15,10 @@ services:
     plan: starter          # $7/mo. The free plan spins down after 15 minutes idle
                            # and takes ~50s to wake, which reads as "broken" to
                            # whoever is testing it in Slack.
-    region: virginia       # Same region as a Neon project in AWS us-east-1.
-                           # Cross-region adds 60-80ms per query and the agent
-                           # makes 2-4 per turn.
+    region: ohio           # Matches the Neon project in AWS us-east-2.
+                           # If you move the Neon project, move this too --
+                           # cross-region adds 60-80ms per query and the agent
+                           # makes 2-4 of them per turn.
 
     buildCommand: pip install -r server/requirements.txt
     startCommand: uvicorn server.api:app --host 0.0.0.0 --port $PORT
