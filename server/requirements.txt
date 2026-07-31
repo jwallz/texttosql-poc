@@ -1,5 +1,7 @@
 # What Render installs. Deliberately lean.
 #
+# REQUIRES PYTHON 3.10+ (see PYTHON_VERSION in render.yaml).
+#
 # The `anthropic` SDK is absent because the tool server does no reasoning --
 # n8n's AI Agent node calls Claude, and this service only validates filters and
 # runs SQL. Faker, rich, PyYAML, httpx and python-dotenv are dev/eval-only and

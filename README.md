@@ -17,8 +17,12 @@ GitHub →  auto-deploys the tool server on push
 You can run the whole tool server with **no database account, no cloud, no API
 key**:
 
+**Python 3.10+ required** — macOS ships 3.9 as the default `python3`, and a venv
+made with it will fail once you import the filter models. Name the interpreter
+explicitly:
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python scripts/generate_data.py     # 20,000 synthetic contacts -> data/contacts.csv
 
@@ -40,13 +44,21 @@ Once that makes sense, wire up the real thing.
 Each step is independently testable. Don't skip ahead — if step 2 is broken,
 step 4 will look like a model problem.
 
-**1. Neon.** Create a project in **AWS us-east-1**. Copy the direct connection
-string into `.env` (see `.env.example`), pick a `PG_RO_PASSWORD`, then:
+**1. Neon.** Create a project and note its region — `render.yaml` must match it,
+or every query takes a cross-region hop. Copy the direct connection string into
+`.env` (see `.env.example`), pick a `PG_RO_PASSWORD`, then:
 
 ```bash
 make data                       # creates schema, generates and COPYs 20k rows
+python scripts/check_db.py      # confirms both roles can connect on both endpoints
 python tests/test_sql_parity.py # confirms the SQL and Python derivations agree
 ```
+
+`check_db.py` is worth running before anything else touches the database. It
+tries owner/direct, ro/direct, ro/pooled and ro/pooled-without-channel-binding,
+and compares `PG_RO_PASSWORD` against the password embedded in
+`NEON_DATABASE_URL` — two values that must agree by hand, and whose mismatch
+looks exactly like a hostname or TLS problem.
 
 Two Neon URLs, differing in **host and role**:
 

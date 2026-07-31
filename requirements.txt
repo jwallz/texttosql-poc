@@ -1,5 +1,9 @@
 # Development, evals and CLI. Render installs the smaller
 # server/requirements.txt instead.
+#
+# REQUIRES PYTHON 3.10+. The filter models use PEP 604 unions (list[str] | None)
+# which Pydantic evaluates at runtime. macOS ships 3.9 as the system python3,
+# so create the venv with an explicit interpreter:  python3.12 -m venv .venv
 
 # Runtime (also deployed)
 fastapi>=0.115
