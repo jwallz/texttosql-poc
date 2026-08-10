@@ -125,7 +125,17 @@ def main() -> None:
     call(client, "GET", "/health/live")
 
     show(2, "Readiness probe", "Proves Neon is reachable. This is the n8n keep-warm target.")
-    call(client, "GET", "/health")
+    r = call(client, "GET", "/health")
+    # /health deliberately returns 200 even when the database is down -- it
+    # reports status in the body so that a Neon outage does not look like a
+    # crashed web service. That means the status code alone proves nothing, and
+    # checking only the code let a completely unreachable database sail past
+    # this step and fail four steps later as an opaque 500.
+    if r.status_code == 200 and not r.json().get("ok"):
+        FAILURES.append("GET /health returned ok=false: " + str(r.json().get("error"))[:200])
+        print(f"\n  {RED}The service is up but cannot reach Neon.{RESET}")
+        print(f"  {DIM}Everything below that touches the database will fail. The error above")
+        print(f"  is the real one -- the 500s are just downstream of it.{RESET}")
 
     show(3, "System prompt", "n8n fetches this instead of storing a copy. Truncated below; it is ~7,000 chars.")
     r = call(client, "GET", "/prompt")
